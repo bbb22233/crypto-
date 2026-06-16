@@ -12,6 +12,7 @@ import json
 import sqlite3
 import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Tuple
 
@@ -93,9 +94,37 @@ class Store:
         # 配合 self._lock 串行化访问，避免跨线程交叠事务。
         self._conn = sqlite3.connect(path, check_same_thread=False, timeout=30.0)
         self._conn.row_factory = sqlite3.Row
-        self._lock = threading.Lock()
+        # RLock 允许 transaction() 嵌套调用 save_*：transaction() 持锁后，被它
+        # 包裹的 save_* 方法重新进入 with self._lock 不会死锁。普通 Lock 在
+        # 同一线程二次 acquire 即 hang。
+        self._lock = threading.RLock()
+        # 进入 transaction() 时置 True，告知被包裹的 save_* 跳过自身 commit。
+        self._in_transaction = False
         self._configure_connection()
         self._init()
+
+    @contextmanager
+    def transaction(self):
+        """把多个写操作打包成单一原子事务。
+
+        被包裹的 ``save_result`` / ``save_snapshots`` /
+        ``upsert_symbol_quality_many`` 会跳过各自的 ``commit()``；事务在退出
+        时统一 ``commit``，任一异常 ``rollback`` 全部撤销。
+
+        ``with self._lock`` 用 RLock，重入安全；不支持自身嵌套 (会抛错)。
+        """
+        with self._lock:
+            if self._in_transaction:
+                raise RuntimeError("Store.transaction() is not re-entrant")
+            self._in_transaction = True
+            try:
+                yield self._conn
+                self._conn.commit()
+            except Exception:
+                self._conn.rollback()
+                raise
+            finally:
+                self._in_transaction = False
 
     def _configure_connection(self) -> None:
         """SQLite 生产向连接参数：WAL 提升读写并发，busy_timeout 避免瞬时锁失败。"""
@@ -379,7 +408,8 @@ class Store:
                 "ON CONFLICT(id) DO UPDATE SET as_of=excluded.as_of, payload=excluded.payload",
                 (summary.get("as_of"), json.dumps(summary, ensure_ascii=False)),
             )
-            self._conn.commit()
+            if not self._in_transaction:
+                self._conn.commit()
 
     def load_result(self) -> Optional[dict]:
         with self._lock:
@@ -422,7 +452,8 @@ class Store:
                 ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 params,
             )
-            self._conn.commit()
+            if not self._in_transaction:
+                self._conn.commit()
         return len(params)
 
     def fetch_snapshots(self, symbol: Optional[str] = None,
@@ -955,7 +986,8 @@ class Store:
                 "missing_fields_json=excluded.missing_fields_json, "
                 "updated_at=excluded.updated_at",
                 params)
-            self._conn.commit()
+            if not self._in_transaction:
+                self._conn.commit()
         return len(params)
 
     def fetch_symbol_quality(self,

@@ -84,8 +84,15 @@ def create_app(service):  # pragma: no cover - 需 fastapi
             "blocking": False,
             "checks": dq_checks,
         }
+        # Scan 持久化失败（save_result + scan_snapshot 事务回滚）→ degraded。
+        # 一旦下一轮 scan 成功自动复位。
+        persist_ok = not service.is_degraded()
+        checks["persist"] = {
+            "ok": persist_ok,
+            **(service.degraded_info() or {}),
+        }
 
-        blocking = ("db", "system", "latest_scan", "data_freshness")
+        blocking = ("db", "system", "latest_scan", "data_freshness", "persist")
         ok = all(checks[name].get("ok") for name in blocking)
         return JSONResponse({"ok": ok, "checks": checks},
                             status_code=200 if ok else 503)

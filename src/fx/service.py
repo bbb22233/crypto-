@@ -49,6 +49,12 @@ class ScanService:
         self._last_rescan_at: float = 0.0
         self._last_summary: Optional[dict] = None
         self._closed = False
+        # 持久化失败标记。一旦扫描结果写入失败（save_result + snapshots 事务
+        # 回滚），dashboard 顶端转红、/readyz 返回 503。下一轮 scan 成功后
+        # 自动复位。运维不需要手动 reset。
+        self._degraded = False
+        self._degraded_reason: Optional[str] = None
+        self._degraded_at_ms: Optional[int] = None
 
     async def close(self) -> None:
         """Close providers, notifiers and the backing store; safe to call more than once."""
@@ -114,11 +120,101 @@ class ScanService:
                 result = await batch.run_multi_scan(self.providers, self.settings,
                                                       caches=self._caches)
             summary = result_summary(result)
-            self.store.save_result(summary)
-            self._persist_snapshots(result, summary)
-            self._refresh_data_quality(summary)
+            run_id, ts_ms, snapshot_rows = self._build_snapshot_rows(result, summary)
+            # 关键路径：scan_result + scan_snapshot 必须原子写入。任一失败
+            # 全部回滚，避免 dashboard 顶端 "latest" 与 boards 数据不一致。
+            try:
+                with self.store.transaction():
+                    self.store.save_result(summary)
+                    if snapshot_rows:
+                        self.store.save_snapshots(run_id, ts_ms, snapshot_rows)
+                log.info("scan persisted run_id=%s snapshots=%d",
+                         run_id, len(snapshot_rows))
+                self._clear_degraded()
+            except Exception as exc:                       # noqa: BLE001
+                self._mark_degraded(exc, run_id=run_id,
+                                     snapshot_count=len(snapshot_rows))
+                raise
+            # 派生写入与告警在事务外。失败只 warning，不影响核心一致性。
+            try:
+                self._refresh_data_quality(summary)
+            except Exception as exc:                       # noqa: BLE001
+                log.warning("data_quality 刷新失败: %s", exc)
             await self._dispatch_alerts()
             return summary
+
+    def _build_snapshot_rows(self, result, summary: dict
+                              ) -> tuple[str, int, list[dict]]:
+        """从扫描结果构造 (run_id, ts_ms, rows)。纯函数，便于在事务前预先组装。
+
+        与旧 ``_persist_snapshots`` 的 row 结构完全一致；本方法仅做拆分，
+        不改变写入数据。
+        """
+        run_id = str(uuid.uuid4())
+        ts_ms = int(result.as_of.timestamp() * 1000)
+        rows = []
+        for key, comp_summary in summary.get("composites", {}).items():
+            metric = summary["metrics"].get(key, {})
+            periods = metric.get("periods") or {}
+            p1d = periods.get("1d") or {}
+            p4h = periods.get("4h") or {}
+            rows.append({
+                "symbol": key,
+                "price": p1d.get("close"),
+                "final_state": comp_summary["final_state"],
+                "main_tf": comp_summary["main_tf"],
+                "scores": comp_summary["scores"],
+                "period_states_json": json.dumps(comp_summary["period_states"], ensure_ascii=False),
+                "symbol_state_json": json.dumps(comp_summary["symbol_state"], ensure_ascii=False),
+                "scores_json": json.dumps(comp_summary["scores"], ensure_ascii=False),
+                "state_version": comp_summary["state_version"],
+                "current_4h_atr_pct": p4h.get("atr_pct"),
+            })
+        return run_id, ts_ms, rows
+
+    def _mark_degraded(self, exc: Exception, *, run_id: str,
+                        snapshot_count: int) -> None:
+        """记录持久化失败：写 system_event，置 degraded 标记。
+
+        ``/readyz`` 在 degraded 状态下返回 503；下一轮 scan 成功后自动复位。
+        write_event 自身失败时 fallback 到 log.error，避免吞掉真正的错误根因。
+        """
+        self._degraded = True
+        self._degraded_reason = f"{type(exc).__name__}: {exc}"
+        self._degraded_at_ms = int(time.time() * 1000)
+        log.error("scan 持久化失败 run_id=%s: %s", run_id, exc)
+        try:
+            self.store.write_event(
+                event_type="scan_persist_failed",
+                level="error",
+                message=str(exc)[:500],
+                payload={
+                    "run_id": run_id,
+                    "snapshot_count": snapshot_count,
+                    "exc_type": type(exc).__name__,
+                },
+            )
+        except Exception as inner:                          # noqa: BLE001
+            log.error("write_event 自身失败（事件丢失）: %s", inner)
+
+    def _clear_degraded(self) -> None:
+        if self._degraded:
+            log.info("scan 持久化恢复，clear degraded")
+        self._degraded = False
+        self._degraded_reason = None
+        self._degraded_at_ms = None
+
+    def is_degraded(self) -> bool:
+        """对外暴露 readiness 状态；/readyz 与 dashboard 都读这个。"""
+        return self._degraded
+
+    def degraded_info(self) -> Optional[dict]:
+        if not self._degraded:
+            return None
+        return {
+            "reason": self._degraded_reason,
+            "since_ms": self._degraded_at_ms,
+        }
 
     def _refresh_data_quality(self, summary: dict,
                                 now_ms: Optional[int] = None,
@@ -178,38 +274,6 @@ class ScanService:
             log.info("alert dispatch: %s", stats)
         except Exception as exc:                       # noqa: BLE001
             log.warning("alert dispatch 失败: %s", exc)
-
-    def _persist_snapshots(self, result, summary: dict) -> None:
-        """把本轮每币的状态写入 scan_snapshot（时序）。
-
-        ``current_4h_atr_pct`` 一起入库 —— 后续 v1.1 outcome 规则会用 ATR-normalized
-        门槛（如 future_amp_24h >= 1.5 × atr_pct@4h），那时不需要回拉指标。
-        """
-        run_id = str(uuid.uuid4())
-        ts_ms = int(result.as_of.timestamp() * 1000)
-        rows = []
-        for key, comp_summary in summary.get("composites", {}).items():
-            metric = summary["metrics"].get(key, {})
-            periods = metric.get("periods") or {}
-            p1d = periods.get("1d") or {}
-            p4h = periods.get("4h") or {}
-            rows.append({
-                "symbol": key,
-                "price": p1d.get("close"),
-                "final_state": comp_summary["final_state"],
-                "main_tf": comp_summary["main_tf"],
-                "scores": comp_summary["scores"],
-                "period_states_json": json.dumps(comp_summary["period_states"], ensure_ascii=False),
-                "symbol_state_json": json.dumps(comp_summary["symbol_state"], ensure_ascii=False),
-                "scores_json": json.dumps(comp_summary["scores"], ensure_ascii=False),
-                "state_version": comp_summary["state_version"],
-                "current_4h_atr_pct": p4h.get("atr_pct"),
-            })
-        try:
-            n = self.store.save_snapshots(run_id, ts_ms, rows)
-            log.info("snapshot 写入 %d 条 (run_id=%s)", n, run_id)
-        except Exception as exc:                       # snapshot 写失败不影响主流程
-            log.warning("snapshot 写入失败: %s", exc)
 
     # ---- 查询 ----
     def get_latest(self) -> Optional[dict]:
@@ -348,6 +412,9 @@ class ScanService:
                 "state": STATE_RULE_VERSION,
                 "outcome": OUTCOME_RULE_VERSION,
             },
+            # 持久化健康度。degraded=True 时 dashboard 顶端转红。
+            "degraded": self._degraded,
+            "degraded_info": self.degraded_info(),
         }
 
     # ---- 单币种详情（Drilldown）----
