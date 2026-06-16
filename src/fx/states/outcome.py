@@ -29,10 +29,27 @@ from .types import FinalState
 
 log = logging.getLogger(__name__)
 
-# 验证规则的阈值（百分比 / %）
+# 验证规则的阈值（百分比 / %）—— 旧版固定阈值，仅在 snapshot 缺
+# current_4h_atr_pct 时作为 fallback 使用。新 outcome 默认走 ATR-normalized
+# 自适应阈值（见下方 K 常量）。
 UP_REVERSAL_MAX_DOWN_PCT = -2.0
 DOWN_REVERSAL_MAX_UP_PCT = 2.0
 VOL_EXPANSION_AMP_PCT = 3.0
+
+# ATR-normalized 自适应阈值（百分比意义上的乘数）。
+# 当 snapshot 带有 ``current_4h_atr_pct`` 时，对应 boolean 判定改用
+# ``K × atr_pct_4h``，避免低波动币 + 高波动币用同一固定阈值导致 hit_rate
+# 失策略意义。改任一 K 都会触发 OUTCOME_RULE_VERSION 自动 bump。
+UP_REVERSAL_DRAW_K = 0.5            # 24h max_down 须 <= -0.5 × atr_pct_4h
+DOWN_REVERSAL_RALLY_K = 0.5         # 24h max_up   须 >=  0.5 × atr_pct_4h
+UP_CONTINUATION_GAIN_K = 0.3        # 4h return    须 >  0.3 × atr_pct_4h
+DOWN_CONTINUATION_LOSS_K = 0.3      # 4h return    须 < -0.3 × atr_pct_4h
+VOL_EXPANSION_AMP_K = 1.5           # 24h amp      须 >=  1.5 × atr_pct_4h
+
+# BIZ-3：「冲高回落但收正」的替代反转判定。
+# 默认关闭，回测验证不会过度宽松后再默认开。开启时 is_up_reversal 与
+# is_down_reversal 在主条件之外额外接受「峰值显著且收盘回撤显著」场景。
+ENABLE_REVERSAL_ALT = False
 
 # 计算 outcome 时取的未来 1h K 线根数（24 = 一日 24 根）
 LOOKAHEAD_HOURS = 24
@@ -58,6 +75,12 @@ def _compute_outcome_version() -> str:
         "UP_REVERSAL_MAX_DOWN_PCT": UP_REVERSAL_MAX_DOWN_PCT,
         "DOWN_REVERSAL_MAX_UP_PCT": DOWN_REVERSAL_MAX_UP_PCT,
         "VOL_EXPANSION_AMP_PCT": VOL_EXPANSION_AMP_PCT,
+        "UP_REVERSAL_DRAW_K": UP_REVERSAL_DRAW_K,
+        "DOWN_REVERSAL_RALLY_K": DOWN_REVERSAL_RALLY_K,
+        "UP_CONTINUATION_GAIN_K": UP_CONTINUATION_GAIN_K,
+        "DOWN_CONTINUATION_LOSS_K": DOWN_CONTINUATION_LOSS_K,
+        "VOL_EXPANSION_AMP_K": VOL_EXPANSION_AMP_K,
+        "ENABLE_REVERSAL_ALT": ENABLE_REVERSAL_ALT,
         "LOOKAHEAD_HOURS": LOOKAHEAD_HOURS,
         "RETURN_OFFSETS": RETURN_OFFSETS,
     }
@@ -107,11 +130,29 @@ def compute_outcome_from_bars(price_anchor: float,
     }
 
 
-def apply_valid_flags(final_state: str, metrics: Dict) -> Dict:
+def _is_usable_atr(atr_pct: Optional[float]) -> bool:
+    """ATR 必须存在、为正、非 NaN 才可用于自适应阈值。"""
+    if atr_pct is None:
+        return False
+    try:
+        if atr_pct != atr_pct:        # NaN
+            return False
+    except TypeError:
+        return False
+    return atr_pct > 0
+
+
+def apply_valid_flags(final_state: str, metrics: Dict,
+                       atr_pct_4h: Optional[float] = None) -> Dict:
     """按 final_state 计算对应的 boolean 验证标志。
 
     每个 state 有自己的「有效」定义；不在规则内的 state 全部 None。
     ``is_state_valid`` 是该 state 对应 flag 的快捷视图（用于看板）。
+
+    ``atr_pct_4h`` 为 snapshot 当时的 4h ATR%。提供且 > 0 时阈值改用 ATR-
+    normalized（``K × atr_pct_4h``），消除高/低波动币种被同一固定阈值混算
+    的偏差；缺失时 fallback 到旧版固定阈值，保持向后兼容（旧 snapshot 与
+    单元测试无 atr_pct 入参时仍可用）。
     """
     r1h = metrics.get("future_return_1h")
     r4h = metrics.get("future_return_4h")
@@ -120,6 +161,21 @@ def apply_valid_flags(final_state: str, metrics: Dict) -> Dict:
     mx_dn = metrics.get("future_max_down_24h")
     amp = metrics.get("future_amp_24h")
 
+    use_atr = _is_usable_atr(atr_pct_4h)
+    # 自适应阈值（百分比 / %）：使用 K × atr_pct_4h；否则用旧固定值。
+    if use_atr:
+        up_rev_thr = -UP_REVERSAL_DRAW_K * atr_pct_4h        # 负数
+        down_rev_thr = DOWN_REVERSAL_RALLY_K * atr_pct_4h
+        up_cont_thr = UP_CONTINUATION_GAIN_K * atr_pct_4h
+        down_cont_thr = -DOWN_CONTINUATION_LOSS_K * atr_pct_4h
+        amp_thr = VOL_EXPANSION_AMP_K * atr_pct_4h
+    else:
+        up_rev_thr = UP_REVERSAL_MAX_DOWN_PCT
+        down_rev_thr = DOWN_REVERSAL_MAX_UP_PCT
+        up_cont_thr = 0.0                                    # 向后兼容：> 0
+        down_cont_thr = 0.0                                  # < 0
+        amp_thr = VOL_EXPANSION_AMP_PCT
+
     is_up_reversal = None
     is_down_reversal = None
     is_vol_expansion = None
@@ -127,14 +183,26 @@ def apply_valid_flags(final_state: str, metrics: Dict) -> Dict:
     is_down_cont = None
 
     if r24h is not None and mx_dn is not None:
-        is_up_reversal = int(r24h < 0 and mx_dn <= UP_REVERSAL_MAX_DOWN_PCT)
+        primary = (r24h < 0 and mx_dn <= up_rev_thr)
+        alt = False
+        if ENABLE_REVERSAL_ALT and mx_up is not None:
+            # 冲高回落但收正/微涨：峰值与从峰回撤都达到 2 × 阈值绝对值
+            give_back = mx_up - r24h
+            alt = (mx_up >= abs(up_rev_thr) * 2 and give_back >= abs(up_rev_thr) * 2)
+        is_up_reversal = int(primary or alt)
     if r24h is not None and mx_up is not None:
-        is_down_reversal = int(r24h > 0 and mx_up >= DOWN_REVERSAL_MAX_UP_PCT)
+        primary = (r24h > 0 and mx_up >= down_rev_thr)
+        alt = False
+        if ENABLE_REVERSAL_ALT and mx_dn is not None:
+            # 砸坑回升但收负/微跌：低谷绝对幅与从谷回升都达到 2 × 阈值
+            recovery = r24h - mx_dn
+            alt = (-mx_dn >= down_rev_thr * 2 and recovery >= down_rev_thr * 2)
+        is_down_reversal = int(primary or alt)
     if amp is not None:
-        is_vol_expansion = int(amp >= VOL_EXPANSION_AMP_PCT)
+        is_vol_expansion = int(amp >= amp_thr)
     if r4h is not None:
-        is_up_cont = int(r4h > 0)
-        is_down_cont = int(r4h < 0)
+        is_up_cont = int(r4h > up_cont_thr)
+        is_down_cont = int(r4h < down_cont_thr)
 
     # 选择 state 对应的总观点
     is_state_valid: Optional[int]
@@ -256,7 +324,10 @@ async def validate_pending(providers: Dict[str, DataProvider],
         if metrics is None:
             stats["skipped_insufficient_future"] += 1
             return None
-        flags = apply_valid_flags(s["final_state"], metrics)
+        # 把 snapshot 当时的 4h ATR% 透传给 apply_valid_flags 走 ATR-normalized
+        # 阈值。缺失时 apply_valid_flags 自动 fallback 到固定阈值。
+        flags = apply_valid_flags(s["final_state"], metrics,
+                                    atr_pct_4h=s.get("current_4h_atr_pct"))
         return build_outcome_record(s, metrics, flags, outcome_version=outcome_version)
 
     results = await asyncio.gather(*[_one(s) for s in pending])

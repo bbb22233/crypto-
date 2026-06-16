@@ -508,7 +508,7 @@ class Store:
         params.extend([before_ts_ms, limit])
         sql = (
             "SELECT s.id, s.run_id, s.timestamp, s.symbol, s.price, "
-            "       s.final_state, s.state_version "
+            "       s.final_state, s.state_version, s.current_4h_atr_pct "
             "FROM scan_snapshot s "
             f"{join}"
             "WHERE s.timestamp <= ? AND o.id IS NULL "

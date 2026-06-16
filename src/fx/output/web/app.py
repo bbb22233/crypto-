@@ -113,9 +113,18 @@ def create_app(service):  # pragma: no cover - 需 fastapi
         return snap
 
     @app.get("/api/state/validation")
-    def state_validation(state_version: str = None, since_ms: int = None):
-        """按 final_state 聚合 outcome 验证统计（hit_rate / avg_return / avg_amp）。"""
-        return {"summary": service.get_validation_summary(state_version, since_ms=since_ms)}
+    def state_validation(state_version: str = None,
+                          outcome_version: str = None,
+                          since_ms: int = None):
+        """按 (state_version, outcome_version, final_state) 聚合 outcome 验证统计。
+
+        ``outcome_version`` 透传至 store 层。不传时跨 outcome 版本汇总；传入
+        具体版本时仅看该规则版本下的命中率（避免新旧规则混算）。
+        """
+        return {"summary": service.get_validation_summary(
+            state_version=state_version,
+            outcome_version=outcome_version,
+            since_ms=since_ms)}
 
     @app.get("/api/boards")
     def market_boards(top_n: int = 20):
