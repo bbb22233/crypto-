@@ -25,6 +25,9 @@ import logging
 import os
 from typing import Optional
 
+import discord
+from discord import app_commands
+
 log = logging.getLogger(__name__)
 
 
@@ -139,8 +142,6 @@ def _build_modal(data: dict, service):  # pragma: no cover
 # 注册 13 个 slash commands（discord.py 强类型 API）
 # ============================================================================
 def _register_commands(tree, service):  # pragma: no cover - 需 discord.py
-    import discord
-    from discord import app_commands
     from ...notify.discord_interactions import handle_payload
 
     async def _exec(interaction, name, options=None):
@@ -286,7 +287,6 @@ def run_bot(service, settings=None, token: Optional[str] = None):  # pragma: no 
     若传入 ``settings`` 则同时启动扫描调度（scan + backfill cron）。
     """
     import discord
-    from discord import app_commands
 
     token = token or os.getenv("DISCORD_BOT_TOKEN")
     if not token:

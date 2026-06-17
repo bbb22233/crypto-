@@ -65,5 +65,5 @@ output:
   dingtalk:
     enabled: false
   discord:
-    enabled: false
+    enabled: true
     # bot token / channel 从环境变量 DISCORD_BOT_TOKEN / DISCORD_CHANNEL_ID 读

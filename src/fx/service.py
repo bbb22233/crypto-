@@ -277,7 +277,17 @@ class ScanService:
 
     # ---- 查询 ----
     def get_latest(self) -> Optional[dict]:
-        return self.store.load_result()
+        result = self.store.load_result()
+        if not result:
+            return None
+        # 在 metrics 的每個 symbol 裡附上 watchlist_status
+        metrics = result.get("metrics") or {}
+        if metrics:
+            watchmap = self.store.get_watchlist_map(symbols=list(metrics.keys()))
+            for key, entry in watchmap.items():
+                if key in metrics:
+                    metrics[key]["watchlist_status"] = entry.get("status")
+        return result
 
     def get_symbol(self, symbol: str) -> Optional[dict]:
         latest = self.get_latest()

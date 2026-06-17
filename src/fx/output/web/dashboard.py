@@ -33,7 +33,7 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
     --g: #33ff66; --dim: #1f8a45; --bg: #050805; --panel: #0a120c;
     --warn: #ffcc00; --err: #ff4455; --up: #33ff66; --down: #ff4455;
     --blue: #66ccff; --gray: #777;
-    --orange: #ff9933;   /* 仅用于强调：active 导航 / IMPORTANT / 关键告警 */
+    --orange: #ff9933;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; background: var(--bg); }
@@ -46,59 +46,114 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
     content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 9;
     background: repeating-linear-gradient(0deg, rgba(0,0,0,0) 0, rgba(0,0,0,0) 2px, rgba(0,0,0,.18) 3px);
   }
-  /* 顶部状态栏 */
-  .topbar { display: flex; align-items: center; gap: 14px;
-            padding: 6px 12px; border-bottom: 1px solid var(--dim);
-            background: var(--panel); position: sticky; top: 0; z-index: 20; }
-  .topbar h1 { margin: 0; font-size: 14px; letter-spacing: 1px; }
-  .topbar h1 .blink { animation: blink 1s steps(2,start) infinite; }
+  /* ── 顶栏（三區 grid） ── */
+  .topbar {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 8px 16px;
+    padding: 5px 10px;
+    border-bottom: 1px solid var(--dim);
+    background: var(--panel);
+    position: sticky; top: 0; z-index: 20;
+    min-height: 32px;
+  }
+  .topbar .left  { display: flex; align-items: center; gap: 8px; }
+  .topbar .left h1 { margin: 0; font-size: 13px; letter-spacing: 1px; white-space: nowrap; }
+  .topbar .left h1 .blink { animation: blink 1s steps(2,start) infinite; }
   @keyframes blink { to { visibility: hidden; } }
-  .topbar .strip { display: flex; gap: 12px; font-size: 11px; color: var(--dim); flex-wrap: wrap; }
-  .topbar .strip .sep { color: var(--gray); }
-  .topbar .strip .k { color: var(--gray); }
-  .topbar .strip .v { color: var(--g); }
-  .topbar .strip .v.warn { color: var(--warn); }
-  .topbar .strip .v.err { color: var(--err); }
-  .topbar .scan { margin-left: auto; }
-  /* 主布局 */
-  .layout { display: grid; grid-template-columns: 160px 1fr; min-height: calc(100vh - 38px); }
-  @media (max-width: 700px) { .layout { grid-template-columns: 100px 1fr; } }
-  /* 左侧导航 */
-  .sidebar { border-right: 1px solid var(--dim); background: var(--panel);
-             padding: 6px 0; position: sticky; top: 38px; align-self: start;
-             max-height: calc(100vh - 38px); overflow-y: auto; }
-  .sidebar a { display: block; padding: 7px 14px; color: var(--dim);
-               text-decoration: none; font-size: 13px; letter-spacing: 1px;
-               border-left: 2px solid transparent; }
+  .topbar .center {
+    display: flex; gap: 10px; font-size: 10px; color: var(--dim);
+    flex-wrap: wrap; align-items: center;
+  }
+  .topbar .center .kv { display: inline-flex; gap: 3px; align-items: baseline; white-space: nowrap; }
+  .topbar .center .k  { color: var(--gray); }
+  .topbar .center .v  { color: var(--g); }
+  .topbar .center .v.warn { color: var(--warn); }
+  .topbar .center .v.err  { color: var(--err); }
+  .topbar .center .sep   { color: var(--dim); opacity: .5; }
+  .topbar .right { display: flex; align-items: center; gap: 6px; justify-self: end; }
+
+  /* ── 主布局 ── */
+  .layout { display: grid; min-height: calc(100vh - 32px); }
+
+  /* ── 侧栏 ── */
+  .sidebar {
+    border-right: 1px solid var(--dim); background: var(--panel);
+    padding: 4px 0; overflow-y: auto; align-self: start;
+  }
+  .sidebar a {
+    display: flex; align-items: center; gap: 8px;
+    padding: 6px 10px; color: var(--dim);
+    text-decoration: none; font-size: 12px; letter-spacing: .5px;
+    border-left: 2px solid transparent; white-space: nowrap;
+  }
   .sidebar a:hover { color: var(--g); background: rgba(51,255,102,.05); }
-  .sidebar a.active { color: var(--orange); border-left-color: var(--orange);
-                       background: rgba(255,153,51,.08); }
-  /* 主工作区 */
-  .main { padding: 12px 14px 50px; min-width: 0; }
+  .sidebar a.active { color: var(--orange); border-left-color: var(--orange); background: rgba(255,153,51,.08); }
+  .sidebar a .ico { font-size: 14px; flex-shrink: 0; width: 18px; text-align: center; }
+
+  /* ── 桌面（≥1025px）：sidebar 显示 ── */
+  @media (min-width: 1025px) {
+    .layout { grid-template-columns: 130px 1fr; }
+    .sidebar { position: sticky; top: 32px; max-height: calc(100vh - 32px); }
+    .sidebar a .ico { display: inline; }
+  }
+  /* ── 平板（481-1024px）：sidebar 窄版 ── */
+  @media (min-width: 481px) and (max-width: 1024px) {
+    .layout { grid-template-columns: 56px 1fr; }
+    .sidebar { position: sticky; top: 32px; max-height: calc(100vh - 32px); }
+    .sidebar a { justify-content: center; padding: 8px 4px; font-size: 9px; flex-direction: column; gap: 2px; border-left: none; border-bottom: 2px solid transparent; }
+    .sidebar a .ico { font-size: 16px; width: auto; }
+    .sidebar a.active { border-left-color: transparent; border-bottom-color: var(--orange); }
+  }
+  /* ── 手机（≤480px）：底部 tab bar ── */
+  @media (max-width: 480px) {
+    .layout { grid-template-columns: 1fr; padding-bottom: 48px; }
+    .sidebar {
+      position: fixed; bottom: 0; left: 0; right: 0; top: auto;
+      display: flex; flex-direction: row; overflow-x: auto;
+      border-right: none; border-top: 1px solid var(--dim);
+      z-index: 30; padding: 2px 0;
+      max-height: none;
+    }
+    .sidebar a {
+      flex: 1; justify-content: center; padding: 4px 2px;
+      font-size: 9px; flex-direction: column; gap: 1px;
+      border-left: none; border-bottom: none;
+      min-width: 0;
+    }
+    .sidebar a .ico { font-size: 14px; width: auto; }
+    .sidebar a.active { border-left-color: transparent; border-bottom: none; color: var(--orange); }
+    .sidebar a span:last-child { font-size: 8px; }
+  }
+
+  /* ── 主工作区 ── */
+  .main { padding: 8px 10px 40px; min-width: 0; overflow-x: hidden; }
   .page { display: none; }
   .page.show { display: block; }
-  .page h2 { font-size: 14px; margin: 0 0 10px; letter-spacing: 2px;
-             color: var(--g); border-bottom: 1px solid var(--dim); padding-bottom: 5px; }
-  .page p.hint { color: var(--dim); font-size: 11px; margin: 0 0 12px; }
-  /* 通用控件 */
-  button, .btn { font-family: inherit; font-size: 12px; color: var(--g);
-                  background: transparent; border: 1px solid var(--g);
-                  padding: 4px 10px; cursor: pointer; text-transform: uppercase;
-                  letter-spacing: 1px; }
+  .page h2 { font-size: 13px; margin: 0 0 8px; letter-spacing: 2px; color: var(--g); border-bottom: 1px solid var(--dim); padding-bottom: 4px; }
+  .page p.hint { color: var(--dim); font-size: 10px; margin: 0 0 10px; }
+
+  /* ── 通用控件 ── */
+  button, .btn {
+    font-family: inherit; font-size: 11px; color: var(--g);
+    background: transparent; border: 1px solid var(--g);
+    padding: 3px 8px; cursor: pointer; text-transform: uppercase;
+    letter-spacing: 1px;
+  }
   button:hover { background: var(--g); color: #000; text-shadow: none; }
   button:disabled { opacity: .4; cursor: wait; }
-  button.primary { background: var(--orange); border-color: var(--orange);
-                    color: #000; text-shadow: none; }
+  button.primary { background: var(--orange); border-color: var(--orange); color: #000; text-shadow: none; }
   button.danger { color: var(--err); border-color: var(--err); }
   button.danger:hover { background: var(--err); color: #000; }
   input[type=text], input[type=search], select, textarea {
     background: #000; border: 1px solid var(--dim); color: var(--g);
-    font-family: inherit; padding: 4px 8px; font-size: 12px;
+    font-family: inherit; padding: 3px 6px; font-size: 11px;
   }
   textarea { resize: vertical; }
-  /* 状态 chip */
-  .chip { display: inline-block; padding: 1px 6px; border: 1px solid currentColor;
-          font-size: 11px; }
+
+  /* ── 状态 chip ── */
+  .chip { display: inline-block; padding: 1px 5px; border: 1px solid currentColor; font-size: 10px; }
   .sd-PANIC_DOWN, .sd-BLOWOFF_UP { color: var(--err); }
   .sd-CHAOS_NO_TRADE { color: var(--warn); }
   .sd-UP_EXHAUSTION, .sd-DOWN_EXHAUSTION { color: var(--warn); }
@@ -107,143 +162,157 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
   .sd-LOW_VOL_COMPRESSION { color: var(--blue); }
   .sd-NORMAL_ROTATION { color: var(--g); }
   .sd-INSUFFICIENT_DATA { color: var(--gray); }
-  /* Watchlist chip */
   .ws-NEW { color: var(--dim); }
   .ws-REVIEWED { color: var(--dim); }
   .ws-WATCHING { color: var(--blue); }
   .ws-IMPORTANT { color: var(--orange); }
-  .ws-IGNORED { color: var(--gray); opacity: 0.55; }
-  /* 数据质量 chip */
+  .ws-IGNORED { color: var(--gray); opacity: .55; }
   .dq-DATA_OK { color: var(--g); }
   .dq-WARMING_UP { color: var(--blue); }
   .dq-RANK_INCOMPLETE { color: var(--warn); }
   .dq-FUNDING_INCOMPLETE { color: var(--warn); }
   .dq-STALE_DATA { color: var(--err); }
   .dq-QUARANTINED { color: var(--err); }
-  /* 表格通用 */
+
+  /* ── 表格 ── */
   .tbl-wrap { overflow-x: auto; border: 1px solid var(--dim); background: var(--panel); }
-  table { border-collapse: collapse; width: 100%; font-size: 12px; }
-  th, td { padding: 4px 8px; text-align: right; border-bottom: 1px solid rgba(31,138,69,.3);
-           white-space: nowrap; }
+  table { border-collapse: collapse; width: 100%; font-size: 11px; }
+  th, td { padding: 3px 6px; text-align: right; border-bottom: 1px solid rgba(31,138,69,.3); white-space: nowrap; }
   th:first-child, td:first-child { text-align: left; }
-  th { position: sticky; top: 0; background: #0a120c; border-bottom: 1px solid var(--dim);
-       cursor: pointer; user-select: none; color: var(--dim); font-weight: normal;
-       z-index: 2; font-size: 11px; }
+  th { position: sticky; top: 0; background: #0a120c; border-bottom: 1px solid var(--dim); cursor: pointer; user-select: none; color: var(--dim); font-weight: normal; z-index: 2; font-size: 10px; }
   th.sorted { color: var(--g); }
   th.sorted::after { content: " ▼"; }
   th.sorted.asc::after { content: " ▲"; }
+  /* 固定左侧栏（全幣表 symbol + 最終状态） */
+  th.sticky-col, td.sticky-col { position: sticky; left: 0; z-index: 3; background: var(--bg); }
+  th.sticky-col { z-index: 4; }
+  th.sticky-col + th.sticky-col,
+  td.sticky-col + td.sticky-col { left: 70px; }
+  tr:hover td.sticky-col { background: var(--bg); }
   tr:hover td { background: rgba(51,255,102,.08); }
   tr.row-clickable { cursor: pointer; }
-  tr.row-ignored { opacity: 0.5; }
+  tr.row-ignored { opacity: .5; }
+  /* 手机橫向滾動：用 tbl-wrap 控制，不要讓 tbody 的 overflow-y 干擾 sticky */
+  @media (max-width: 480px) {
+    #sym-body { overflow-y: visible !important; height: auto !important; display: table-row-group !important; }
+    .tbl-wrap { overflow-x: auto; }
+  }
   .pos { color: var(--up); } .neg { color: var(--down); } .muted { color: var(--dim); }
-  /* 卡片 */
-  .card { border: 1px solid var(--dim); background: var(--panel); padding: 10px 12px;
-          margin-bottom: 10px; }
-  .card h3 { margin: 0 0 6px; font-size: 12px; color: var(--dim); letter-spacing: 1px; }
-  .kv { display: grid; grid-template-columns: 140px 1fr; gap: 4px 10px; font-size: 12px; }
+
+  /* ── 卡片（加微陰影強化邊界） ── */
+  .card {
+    border: 1px solid var(--dim); background: var(--panel);
+    padding: 8px 10px; margin-bottom: 8px;
+    box-shadow: 0 0 0 1px rgba(51,255,102,.08);
+  }
+  .card h3 { margin: 0 0 5px; font-size: 11px; color: var(--dim); letter-spacing: 1px; }
+  .kv { display: grid; grid-template-columns: 120px 1fr; gap: 3px 8px; font-size: 11px; }
   .kv .k { color: var(--dim); }
-  /* Overview 摘要面板 */
-  .summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-                  gap: 10px; margin-bottom: 12px; }
-  .stat-card { border: 1px solid var(--dim); background: var(--panel); padding: 10px 12px; }
-  .stat-card .label { color: var(--dim); font-size: 11px; letter-spacing: 1px; }
-  .stat-card .value { font-size: 22px; margin-top: 4px; }
-  .stat-card .sub { color: var(--dim); font-size: 11px; margin-top: 2px; }
+
+  /* ── 摘要面板（自適應卡片） ── */
+  .summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; margin-bottom: 10px; }
+  .stat-card { border: 1px solid var(--dim); background: var(--panel); padding: 8px 10px; box-shadow: 0 0 0 1px rgba(51,255,102,.08); }
+  .stat-card .label { color: var(--dim); font-size: 10px; letter-spacing: 1px; }
+  .stat-card .value { font-size: 20px; margin-top: 3px; }
+  .stat-card .sub { color: var(--dim); font-size: 10px; margin-top: 2px; }
   .stat-card .value.warn { color: var(--warn); }
   .stat-card .value.err { color: var(--err); }
   .stat-card .value.ok { color: var(--g); }
-  /* 状态分布柱 */
-  .distribution { border: 1px solid var(--dim); background: var(--panel); padding: 10px 12px; }
-  .distribution .bar { display: flex; height: 18px; background: #000; border: 1px solid var(--dim); }
-  .distribution .bar > div { font-size: 10px; text-align: center; line-height: 18px;
-                              overflow: hidden; }
-  .distribution .legend { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px;
-                           font-size: 11px; }
+
+  /* ── 状态分布柱 ── */
+  .distribution { border: 1px solid var(--dim); background: var(--panel); padding: 8px 10px; box-shadow: 0 0 0 1px rgba(51,255,102,.08); }
+  .distribution .bar { display: flex; height: 16px; background: #000; border: 1px solid var(--dim); }
+  .distribution .bar > div { font-size: 9px; text-align: center; line-height: 16px; overflow: hidden; }
+  .distribution .legend { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; font-size: 10px; }
   .distribution .legend .item { display: flex; align-items: center; gap: 3px; }
-  .distribution .legend .dot { display: inline-block; width: 8px; height: 8px;
-                                border: 1px solid currentColor; }
-  /* 榜单网格 */
-  .boards-grid { display: grid; gap: 10px;
-                  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); }
+  .distribution .legend .dot { display: inline-block; width: 7px; height: 7px; border: 1px solid currentColor; }
+
+  /* ── 榜单 ── */
+  .boards-grid { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
   .board { border: 1px solid var(--dim); background: var(--panel); }
-  .board .bh { padding: 5px 10px; border-bottom: 1px solid var(--dim);
-               display: flex; justify-content: space-between; align-items: center;
-               font-size: 12px; }
+  .board .bh { padding: 4px 8px; border-bottom: 1px solid var(--dim); display: flex; justify-content: space-between; align-items: center; font-size: 11px; }
   .board .bh .name { color: var(--g); letter-spacing: 1px; }
-  .board .bh .ub { color: var(--warn); font-size: 10px; }
-  .board .bnote { color: var(--gray); font-size: 10px; padding: 2px 10px;
-                  border-bottom: 1px dashed rgba(31,138,69,.4); }
-  .board table { font-size: 11px; }
-  .board th { font-size: 10px; }
-  .board td { padding: 3px 6px; }
-  /* 过滤栏 */
-  .filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
-             padding: 6px 10px; border: 1px solid var(--dim);
-             background: var(--panel); margin-bottom: 8px; }
-  .filters label { color: var(--dim); font-size: 11px; letter-spacing: 1px; }
-  /* Drawer */
-  .drawer-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.55);
-                     z-index: 50; display: none; }
+  .board .bh .ub { color: var(--warn); font-size: 9px; }
+  .board .bnote { color: var(--gray); font-size: 9px; padding: 2px 8px; border-bottom: 1px dashed rgba(31,138,69,.4); }
+  .board table { font-size: 10px; }
+  .board th { font-size: 9px; }
+  .board td { padding: 2px 5px; }
+
+  /* ── 过滤欄 ── */
+  .filters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 5px 8px; border: 1px solid var(--dim); background: var(--panel); margin-bottom: 6px; }
+  .filters label { color: var(--dim); font-size: 10px; letter-spacing: 1px; }
+
+  /* ── Drawer ── */
+  .drawer-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 50; display: none; }
   .drawer-overlay.show { display: block; }
-  .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: 580px; max-width: 92vw;
-            background: var(--panel); border-left: 1px solid var(--orange); z-index: 51;
-            transform: translateX(100%); transition: transform 0.18s ease-out;
-            display: flex; flex-direction: column; }
+  .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: 520px; max-width: 92vw; background: var(--panel); border-left: 1px solid var(--orange); z-index: 51; transform: translateX(100%); transition: transform .18s ease-out; display: flex; flex-direction: column; }
   .drawer.show { transform: translateX(0); }
-  .drawer-head { display: flex; justify-content: space-between; align-items: center;
-                  padding: 8px 12px; border-bottom: 1px solid var(--dim); gap: 8px; }
-  .drawer-head .title { font-size: 13px; }
-  .drawer-head .x { cursor: pointer; color: var(--err); border: 1px solid var(--err);
-                     padding: 2px 8px; font-family: inherit; font-size: 14px;
-                     background: transparent; }
-  .drawer-body { overflow-y: auto; padding: 10px 12px; flex: 1; font-size: 12px; }
-  .drawer h3 { font-size: 12px; color: var(--dim); margin: 12px 0 5px;
-               letter-spacing: 1px; border-bottom: 1px dashed var(--dim);
-               padding-bottom: 2px; }
+  /* 手机 Drawer：全螢幕覆盖 */
+  @media (max-width: 480px) {
+    .drawer { width: 100vw; max-width: 100vw; border-left: none; border-top: 1px solid var(--orange); top: auto; height: 92vh; transform: translateY(100%); }
+    .drawer.show { transform: translateY(0); }
+  }
+  .drawer-head { display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--dim); gap: 6px; }
+  .drawer-head .title { font-size: 12px; }
+  .drawer-head .x { cursor: pointer; color: var(--err); border: 1px solid var(--err); padding: 2px 6px; font-family: inherit; font-size: 13px; background: transparent; }
+  .drawer-body { overflow-y: auto; padding: 8px 10px; flex: 1; font-size: 11px; }
+  .drawer h3 { font-size: 11px; color: var(--dim); margin: 10px 0 4px; letter-spacing: 1px; border-bottom: 1px dashed var(--dim); padding-bottom: 2px; }
   .drawer h3:first-child { margin-top: 0; }
-  .drawer table { border-collapse: collapse; width: 100%; font-size: 11px; }
-  .drawer th, .drawer td { padding: 3px 6px; border-bottom: 1px solid rgba(31,138,69,.2); }
+  .drawer table { border-collapse: collapse; width: 100%; font-size: 10px; }
+  .drawer th, .drawer td { padding: 2px 5px; border-bottom: 1px solid rgba(31,138,69,.2); }
   .drawer th { text-align: left; color: var(--dim); font-weight: normal; }
-  .path { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+  .path { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; }
   .path .arrow { color: var(--dim); }
-  .scores-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 10px; }
-  .score-cell { display: flex; justify-content: space-between; padding: 2px 6px;
-                 border: 1px solid var(--dim); }
+  .scores-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px 8px; }
+  .score-cell { display: flex; justify-content: space-between; padding: 2px 5px; border: 1px solid var(--dim); }
   .score-cell.hi { border-color: var(--orange); color: var(--orange); }
-  .score-cell .lbl { color: var(--dim); font-size: 11px; }
-  .board-row { display: flex; justify-content: space-between; padding: 3px 4px;
-                border-bottom: 1px solid rgba(31,138,69,.2); }
+  .score-cell .lbl { color: var(--dim); font-size: 10px; }
+
+  .board-row { display: flex; justify-content: space-between; padding: 2px 4px; border-bottom: 1px solid rgba(31,138,69,.2); }
   .board-row .nm { color: var(--dim); }
   .board-row .rk { color: var(--g); }
   .board-row .rk.miss { color: var(--gray); }
-  .wl-row { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; align-items: center; }
-  .wl-row button { padding: 3px 9px; font-size: 11px; }
+  .wl-row { display: flex; flex-wrap: wrap; gap: 3px; margin: 3px 0; align-items: center; }
+  .wl-row button { padding: 2px 7px; font-size: 10px; }
   .wl-row button.active { background: var(--g); color: #000; text-shadow: none; }
   .wl-row button.IMPORTANT.active { background: var(--orange); border-color: var(--orange); }
   .wl-row button.IGNORED.active { background: var(--gray); border-color: var(--gray); color: #fff; }
-  textarea.wl-note { width: 100%; min-height: 70px; font-size: 12px; padding: 6px; }
-  .wl-saved { color: var(--g); font-size: 11px; margin-left: 8px; }
+  textarea.wl-note { width: 100%; min-height: 60px; font-size: 11px; padding: 5px; }
+  .wl-saved { color: var(--g); font-size: 10px; margin-left: 6px; }
   .wl-saved.err { color: var(--err); }
-  /* 空提示 */
-  .empty { color: var(--gray); padding: 16px; text-align: center; font-size: 12px; }
+
+  /* ── 空提示 ── */
+  .empty { color: var(--gray); padding: 14px; text-align: center; font-size: 11px; }
+
+  /* ── 手机微调 ── */
+  @media (max-width: 480px) {
+    .topbar .center { font-size: 9px; gap: 6px; }
+    .topbar .left h1 { font-size: 11px; }
+    .summary-grid { grid-template-columns: repeat(2, 1fr); }
+    .drawer { width: 100vw; max-width: 100vw; border-left: none; top: auto; bottom: 0; height: 88vh; border-top: 1px solid var(--orange); border-left: none; transform: translateY(100%); }
+    .drawer.show { transform: translateY(0); }
+    .boards-grid { grid-template-columns: 1fr; }
+  }
 </style>
 </head>
 <body>
 
-<!-- 顶部状态栏 -->
+<!-- 顶部状态栏（三区） -->
 <div class="topbar">
-  <h1>fx 加密市场雷达<span class="blink">_</span></h1>
-  <div class="strip">
-    <span><span class="k">上次扫描</span> <span id="tb-scan" class="v">—</span></span>
-    <span class="sep">·</span>
-    <span><span class="k">推送</span> <span id="tb-discord" class="v">—</span></span>
-    <span class="sep">·</span>
-    <span><span class="k">回填</span> <span id="tb-backfill" class="v">—</span></span>
-    <span class="sep">·</span>
-    <span id="tb-clock"></span>
+  <div class="left">
+    <h1>🔭 fx<span class="blink">_</span></h1>
   </div>
-  <div class="scan">
-    <button id="scan-btn" onclick="doScan()">▶ 立即扫描</button>
+  <div class="center">
+    <span class="kv"><span class="k">扫描</span> <span id="tb-scan" class="v">—</span></span>
+    <span class="sep">·</span>
+    <span class="kv"><span class="k">推送</span> <span id="tb-discord" class="v">—</span></span>
+    <span class="sep">·</span>
+    <span class="kv"><span class="k">回填</span> <span id="tb-backfill" class="v">—</span></span>
+    <span class="sep">·</span>
+    <span id="tb-clock" class="v"></span>
+  </div>
+  <div class="right">
+    <button id="scan-btn" onclick="doScan()">▶ 扫描</button>
   </div>
 </div>
 
@@ -251,12 +320,12 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
 
   <!-- 左侧导航 -->
   <nav class="sidebar">
-    <a href="#/overview" data-route="overview">总览</a>
-    <a href="#/boards" data-route="boards">市场榜单</a>
-    <a href="#/symbols" data-route="symbols">全币表</a>
-    <a href="#/watchlist" data-route="watchlist">观察列表</a>
-    <a href="#/validation" data-route="validation">验证统计</a>
-    <a href="#/system" data-route="system">系统状态</a>
+    <a href="#/overview" data-route="overview"><span class="ico">◆</span><span>总览</span></a>
+    <a href="#/boards" data-route="boards"><span class="ico">▣</span><span>市场榜单</span></a>
+    <a href="#/symbols" data-route="symbols"><span class="ico">☰</span><span>全币表</span></a>
+    <a href="#/watchlist" data-route="watchlist"><span class="ico">★</span><span>观察列表</span></a>
+    <a href="#/validation" data-route="validation"><span class="ico">✓</span><span>验证统计</span></a>
+    <a href="#/system" data-route="system"><span class="ico">⚙</span><span>系统状态</span></a>
   </nav>
 
   <!-- 主工作区 -->
@@ -302,6 +371,8 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
             <option value="unmarked">未标记</option>
           </select>
         </label>
+        <button id="sym-cols-btn" onclick="toggleColsPanel()" title="自定义列">☰ 列</button>
+        <div id="sym-cols-panel" class="cols-panel" style="display:none"></div>
         <span class="muted" style="margin-left:auto">显示 <span id="sym-count">—</span> / <span id="sym-total">—</span></span>
       </div>
       <div class="tbl-wrap">
@@ -409,6 +480,70 @@ const WATCH_STATUS_LABELS = {
   WATCHING: "观察中",
   IMPORTANT: "重点关注",
   IGNORED: "已忽略",
+};
+
+const SYM_POSITION_LABELS = {
+  ABOVE_BOTH_MA: "MA21 上方",
+  BELOW_BOTH_MA: "MA21 下方",
+  BULL_PULLBACK: "牛回调（MA21- / MA72+）",
+  BEAR_REBOUND: "熊反弹（MA21+ / MA72-）",
+  MIDLINE: "均衡区",
+};
+const SYM_MAD_LABELS = {
+  MAD_HIGH_EXTREME: "极高偏离",
+  MAD_HIGH: "高偏离",
+  MAD_LOW_EXTREME: "极低偏离",
+  MAD_LOW: "低偏离",
+  MAD_TILT_UP: "上倾",
+  MAD_TILT_DOWN: "下倾",
+  MAD_NEUTRAL: "中性",
+};
+const SYM_MAD72_LABELS = {
+  MA72_HIGH_EXTREME: "极高",
+  MA72_HIGH: "高",
+  MA72_LOW_EXTREME: "极低",
+  MA72_LOW: "低",
+  MA72_NEUTRAL: "中性",
+};
+const SYM_FUNDING_LABELS = {
+  LONG_CROWDED_EXTREME: "多军极度拥挤",
+  LONG_CROWDED: "多军拥挤",
+  SHORT_CROWDED_EXTREME: "空军极度拥挤",
+  SHORT_CROWDED: "空军拥挤",
+  FUNDING_NEUTRAL: "中性",
+  FUNDING_UNKNOWN: "未知",
+};
+
+const PERIOD_VOL_LABELS = {
+  LOW_VOL_COMPRESSION: "低波压缩",
+  QUIET: "安静",
+  NORMAL_VOL: "正常",
+  VOL_EXPANSION: "放大",
+  EXTREME_VOL: "极端",
+};
+const PERIOD_MOVE_LABELS = {
+  UP_EXTREME: "极端上涨",
+  UP_IMPULSE: "上行冲击",
+  DOWN_EXTREME: "极端下跌",
+  DOWN_IMPULSE: "下行冲击",
+  QUIET_MOVE: "平稳",
+  MIXED_MOVE: "震荡",
+};
+const PERIOD_LOCATION_LABELS = {
+  OUTSIDE_UP: "上轨外",
+  UPPER_STRETCHED: "上轨拉伸",
+  MID_HIGH: "中上",
+  MID: "中位",
+  MID_LOW: "中下",
+  LOWER_STRETCHED: "下轨拉伸",
+  OUTSIDE_DOWN: "下轨外",
+};
+const PERIOD_ENERGY_LABELS = {
+  ENERGY_AVAILABLE: "有动能",
+  ON_SCHEDULE: "正常",
+  ENERGY_USED: "消耗中",
+  OVER_EXTENDED: "过头",
+  EXHAUSTED: "衰竭",
 };
 
 const BOARD_LABELS = {
@@ -534,7 +669,7 @@ function routeTo(route) {
   // 触发该页加载
   if (route === "overview") renderOverview();
   if (route === "boards") loadBoards();
-  if (route === "symbols") renderSymbols();
+  if (route === "symbols") renderSymbolsVirtual();
   if (route === "watchlist") loadWatchlist();
   if (route === "validation") loadValidation();
   if (route === "system") loadSystem();
@@ -545,6 +680,81 @@ function handleHash() {
   routeTo(h);
 }
 window.addEventListener("hashchange", handleHash);
+
+// 全币表虚拟滚动（只渲染可视区域的 50 行，其余在滚动时补）
+const VIRTUAL_ROWS = 50;       // 每屏可见行数
+const VIRTUAL_ROW_HEIGHT = 26; // px
+let _filteredRows = [];        // 当前过滤后的数据
+let _virtualScrollTop = 0;
+
+function renderSymbolsVirtual() {
+  const visibleCols = getVisibleCols();
+  const tbody = document.getElementById("sym-body");
+  if (!latest || !latest.metrics) {
+    tbody.innerHTML = '<tr><td colspan="18" class="muted" style="text-align:center">加载中…</td></tr>';
+    return;
+  }
+  populateStateFilter();
+  renderSymbolsHead();
+  let rs = symbolsRows();
+
+  const text = document.getElementById("sym-filter").value.trim().toUpperCase();
+  const stf = document.getElementById("state-filter").value;
+  const wsf = document.getElementById("watch-filter").value;
+
+  if (text) rs = rs.filter(r => r.symbol.toUpperCase().includes(text));
+  if (stf) rs = rs.filter(r => r.final_state === stf);
+  if (wsf === "any") rs = rs.filter(r => r.watchlist_status);
+  else if (wsf === "unmarked") rs = rs.filter(r => !r.watchlist_status);
+  else if (wsf) rs = rs.filter(r => r.watchlist_status === wsf);
+
+  const col = visibleCols.find(c => c.key === symSortKey);
+  if (col) {
+    rs.sort((a, b) => {
+      const va = col.get(a), vb = col.get(b);
+      if (va == null && vb == null) return 0;
+      if (va == null) return 1;  if (vb == null) return -1;
+      if (col.sort) return symSortDesc ? col.sort(vb, va) : col.sort(va, vb);
+      return symSortDesc ? (vb - va) : (va - vb);
+    });
+  }
+
+  _filteredRows = rs;
+  document.getElementById("sym-count").textContent = rs.length;
+  document.getElementById("sym-total").textContent = Object.keys(latest.metrics || {}).length;
+
+  const wrap = tbody.parentElement.closest('.tbl-wrap') || tbody.parentElement;
+  const outerHeight = Math.min(rs.length * VIRTUAL_ROW_HEIGHT, window.innerHeight * 0.65);
+  tbody.style.display = "block";
+  tbody.style.height = outerHeight + "px";
+  tbody.style.overflowY = "auto";
+  tbody.style.position = "relative";
+
+  applyVirtualSlice(tbody, 0, visibleCols);
+  tbody.onscroll = () => applyVirtualSlice(tbody, tbody.scrollTop, visibleCols);
+
+  window.__scanLatestLoaded = true;
+}
+
+function applyVirtualSlice(tbody, scrollTop, cols) {
+  cols = cols || getVisibleCols();
+  const rs = _filteredRows;
+  const totalH = rs.length * VIRTUAL_ROW_HEIGHT;
+  const startIdx = Math.max(0, Math.floor(scrollTop / VIRTUAL_ROW_HEIGHT) - 5);
+  const endIdx = Math.min(rs.length, startIdx + VIRTUAL_ROWS + 10);
+  let html = `<tr style="display:block;height:${startIdx * VIRTUAL_ROW_HEIGHT}px"></tr>`;
+  for (let i = startIdx; i < endIdx; i++) {
+    const r = rs[i];
+    const tdHtml = cols.map((c, ci) => {
+      const sticky = ci < 2 && (c.key === "symbol" || c.key === "state") ? ' class="sticky-col"' : '';
+      return `<td style="display:table-cell;padding:2px 8px"${sticky}>${c.fmt(c.get(r))}</td>`;
+    }).join("");
+    const ign = r.watchlist_status === "IGNORED" ? " row-ignored" : "";
+    html += `<tr class="row-clickable${ign}" data-symbol="${escHtml(r.key)}" style="display:table-row;height:${VIRTUAL_ROW_HEIGHT}px" onclick="openDrawer('${escHtml(r.key)}')">${tdHtml}</tr>`;
+  }
+  html += `<tr style="display:block;height:${Math.max(0, totalH - endIdx * VIRTUAL_ROW_HEIGHT)}px"></tr>`;
+  tbody.innerHTML = html;
+}
 
 // ============================================================================
 // 顶部状态栏 / 时钟
@@ -569,19 +779,48 @@ function updateTopbar(sys) {
     sys.last_backfill_at_ms ? fmtTime(sys.last_backfill_at_ms) : "未启动";
 }
 
-// ============================================================================
-// /api/scan/latest 数据拉取（多页共用）
-// ============================================================================
+// /api/scan/latest 数据拉取 + localStorage 首屏快照
+const LS_SCAN_KEY = "fx_scan_latest";
+
+function loadFromCache() {
+  try {
+    const raw = localStorage.getItem(LS_SCAN_KEY);
+    if (raw) {
+      const cached = JSON.parse(raw);
+      if (cached && cached.metrics && cached.as_of) {
+        return cached;
+      }
+    }
+  } catch {}
+  return null;
+}
+
+function saveToCache(data) {
+  try {
+    localStorage.setItem(LS_SCAN_KEY, JSON.stringify(data));
+  } catch {}  // localStorage 满则静默失败，不影响主流程
+}
+
 async function loadLatest() {
   try {
     const r = await fetch("/api/scan/latest");
-    latest = await r.json();
-    if (latest && latest.as_of !== lastRenderedAsOf) {
-      lastRenderedAsOf = latest.as_of;
-      // 当前页触发对应渲染
-      if (currentRoute === "overview") renderOverview();
-      if (currentRoute === "symbols") renderSymbols();
+    const data = await r.json();
+    if (data && data.metrics) {
+      saveToCache(data);
+      // 更新顶栏「上次扫描」时间（从 latest.as_of 直接取，不依赖 system/status）
+      if (data.as_of) {
+        const tb = document.getElementById("tb-scan");
+        if (tb) tb.textContent = fmtTime(data.as_of);
+      }
+      if (data.as_of !== lastRenderedAsOf) {
+        lastRenderedAsOf = data.as_of;
+        latest = data;
+        if (currentRoute === "overview") renderOverview();
+        if (currentRoute === "symbols") renderSymbolsVirtual();
+      }
+      return;
     }
+    latest = data;
   } catch (e) {
     console.warn("loadLatest 失败", e);
   }
@@ -777,14 +1016,62 @@ const SYM_COLS = [
   {key: "up_ex", label: "上涨衰竭分", get: r => r.scores?.up_exhaustion_score, fmt: v => num(v, 0)},
   {key: "dn_ex", label: "下跌衰竭分", get: r => r.scores?.down_exhaustion_score, fmt: v => num(v, 0)},
 ];
-let symSortKey = "anom";
-let symSortDesc = true;
+
+// ── 全币表栏位自定义 ──
+const LS_COLS_KEY = "fx_sym_cols";
+const DEFAULT_COLS = ["symbol", "state", "watch", "p1d", "chg_1h", "chg_4h", "chg_1d", "anom", "imp", "fr"];
+let _visibleCols = new Set(loadColPref());
+
+function loadColPref() {
+  try {
+    const raw = localStorage.getItem(LS_COLS_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch {}
+  return DEFAULT_COLS;
+}
+
+function saveColPref(keys) {
+  try { localStorage.setItem(LS_COLS_KEY, JSON.stringify(keys)); } catch {}
+}
+
+function getVisibleCols() {
+  return SYM_COLS.filter(c => _visibleCols.has(c.key));
+}
+
+function toggleColsPanel() {
+  const panel = document.getElementById("sym-cols-panel");
+  if (panel.style.display !== "block") {
+    panel.innerHTML = SYM_COLS.map(c => {
+      const checked = _visibleCols.has(c.key) ? "checked" : "";
+      return `<label style="display:block;white-space:nowrap;font-size:10px;padding:1px 0;cursor:pointer">
+        <input type="checkbox" data-col="${c.key}" ${checked} onchange="toggleCol('${c.key}')"> ${c.label}
+      </label>`;
+    }).join("");
+    panel.style.display = "block";
+  } else {
+    panel.style.display = "none";
+  }
+}
+
+function toggleCol(key) {
+  if (_visibleCols.has(key)) _visibleCols.delete(key);
+  else _visibleCols.add(key);
+  saveColPref([..._visibleCols]);
+  renderSymbolsVirtual();
+}
+const LS_SORT_KEY = "fx_sym_sort";
+let symSortKey = localStorage.getItem(LS_SORT_KEY + "_key") || "anom";
+let symSortDesc = localStorage.getItem(LS_SORT_KEY + "_desc") !== "false";
+
+function saveSortPref() {
+  try {
+    localStorage.setItem(LS_SORT_KEY + "_key", symSortKey);
+    localStorage.setItem(LS_SORT_KEY + "_desc", String(symSortDesc));
+  } catch {}
+}
 
 function symbolsRows() {
   if (!latest || !latest.metrics) return [];
-  const watchMap = {};
-  // 把当前 boards 数据中的 watchlist_status 借过来（一次扫描内一致）
-  // 更精确：用 /api/watchlist 但需异步；用 boards 数据近似
   const composites = latest.composites || {};
   return Object.entries(latest.metrics).map(([k, m]) => {
     const c = composites[k] || {};
@@ -797,21 +1084,9 @@ function symbolsRows() {
       mad21_pct_rank: m.mad21_pct_rank,
       funding_rate: m.funding_rate,
       scores: c.scores || null,
-      watchlist_status: watchMap[k] || null,   // 异步填充
+      watchlist_status: m.watchlist_status || null,  // 后端直接带
     };
   });
-}
-
-// 用 /api/watchlist 异步补充 watchlist_status 到全币表
-let _watchlistCache = {};
-async function refreshWatchlistCache() {
-  try {
-    const r = await fetch("/api/watchlist");
-    const j = await r.json();
-    const m = {};
-    for (const it of (j.items || [])) m[it.symbol] = it.status;
-    _watchlistCache = m;
-  } catch {}
 }
 
 function populateStateFilter() {
@@ -822,22 +1097,27 @@ function populateStateFilter() {
     o.value = st; o.textContent = STATE_LABELS[st];
     sel.appendChild(o);
   }
-  sel.onchange = renderSymbols;
-  document.getElementById("watch-filter").onchange = renderSymbols;
-  document.getElementById("sym-filter").oninput = renderSymbols;
+  sel.onchange = renderSymbolsVirtual;
+  document.getElementById("watch-filter").onchange = renderSymbolsVirtual;
+  document.getElementById("sym-filter").oninput = renderSymbolsVirtual;
 }
 
 function renderSymbolsHead() {
   const tr = document.getElementById("sym-head");
   tr.innerHTML = "";
-  for (const c of SYM_COLS) {
+  const cols = getVisibleCols();
+  for (let i = 0; i < cols.length; i++) {
+    const c = cols[i];
     const th = document.createElement("th");
     th.textContent = c.label;
+    // 前兩列（symbol + 最終状态）固定
+    if (i < 2 && (c.key === "symbol" || c.key === "state")) th.classList.add("sticky-col");
     if (c.key === symSortKey) { th.classList.add("sorted"); if (!symSortDesc) th.classList.add("asc"); }
     th.onclick = () => {
       if (symSortKey === c.key) symSortDesc = !symSortDesc;
       else { symSortKey = c.key; symSortDesc = true; }
-      renderSymbols();
+      saveSortPref();
+      renderSymbolsVirtual();
     };
     tr.append(th);
   }
@@ -876,18 +1156,6 @@ function renderSymbols() {
   document.getElementById("sym-total").textContent = Object.keys(latest.metrics || {}).length;
   const tbody = document.getElementById("sym-body");
   tbody.innerHTML = "";
-  for (const r of rs) {
-    const tr = document.createElement("tr");
-    tr.className = r.watchlist_status === "IGNORED" ? "row-clickable row-ignored" : "row-clickable";
-    tr.dataset.symbol = r.key;
-    tr.onclick = () => openDrawer(r.key);
-    for (const c of SYM_COLS) {
-      const td = document.createElement("td");
-      td.innerHTML = c.fmt(c.get(r));
-      tr.append(td);
-    }
-    tbody.append(tr);
-  }
 }
 
 // ============================================================================
@@ -923,7 +1191,7 @@ async function loadWatchlist() {
       root.appendChild(card);
     }
   } catch (e) {
-    root.innerHTML = `<div class="empty">加载失败：${escHtml(String(e))}</div>`;
+    root.innerHTML = `<div class="empty">📡 数据加载出錯（可能 API 正在忙，請稍後重試）<br><button class="btn-link" onclick="location.reload()">⇢ 刷新</button></div>`;
   }
 }
 
@@ -998,6 +1266,13 @@ async function runValidation() {
 // System 系统状态
 // ============================================================================
 async function loadSystemQuiet() {
+  // 立刻刷新顶栏假数据（显示读取中）
+  const tbScan = document.getElementById("tb-scan");
+  const tbDiscord = document.getElementById("tb-discord");
+  const tbBackfill = document.getElementById("tb-backfill");
+  if (tbScan && tbScan.textContent === "—") {
+    tbScan.textContent = "读取中…"; tbScan.className = "v muted";
+  }
   try {
     const r = await fetch("/api/system/status");
     const j = await r.json();
@@ -1251,6 +1526,16 @@ function openDrawer(symbolKey) {
     });
 }
 
+function navDrawer(dir) {
+  // 从 _filteredRows（当前过滤后的全币表列表）中找当前 symbol 的相邻项
+  if (!_filteredRows.length || !drawerOpenSymbol) return;
+  const idx = _filteredRows.findIndex(r => r.key === drawerOpenSymbol);
+  if (idx === -1) return;
+  const next = idx + dir;
+  if (next < 0 || next >= _filteredRows.length) return;
+  openDrawer(_filteredRows[next].key);
+}
+
 function closeDrawer() {
   drawerOpenSymbol = null;
   document.getElementById("drawer").classList.remove("show");
@@ -1259,16 +1544,19 @@ function closeDrawer() {
 
 document.addEventListener("keydown", e => {
   if (e.key === "Escape" && drawerOpenSymbol) closeDrawer();
+  if (e.key === "ArrowLeft" && drawerOpenSymbol) navDrawer(-1);
+  if (e.key === "ArrowRight" && drawerOpenSymbol) navDrawer(1);
 });
 
+function pLabel(labels, v) { return v == null ? '<span class="muted">—</span>' : (labels[v] || v); }
 function periodRow(tf, ps) {
   if (!ps) return `<tr><th>${tf}</th><td colspan="4" class="muted">—</td></tr>`;
   return `<tr>
     <th>${tf}</th>
-    <td>${_short(ps.vol_state)}</td>
-    <td>${_short(ps.move_state)}</td>
-    <td>${_short(ps.location_state)}</td>
-    <td>${_short(ps.energy_state)}</td>
+    <td>${pLabel(PERIOD_VOL_LABELS, ps.vol_state)}</td>
+    <td>${pLabel(PERIOD_MOVE_LABELS, ps.move_state)}</td>
+    <td>${pLabel(PERIOD_LOCATION_LABELS, ps.location_state)}</td>
+    <td>${pLabel(PERIOD_ENERGY_LABELS, ps.energy_state)}</td>
   </tr>`;
 }
 
@@ -1316,13 +1604,14 @@ function renderDrawer(d) {
       ${scoreCellHtml("下跌衰竭", sc.down_exhaustion_score, 70)}
     </div>`;
 
+  const filterLabel = (labels, v) => v == null ? '<span class="muted">—</span>' : (labels[v] || v);
   const symStateHtml = `
     <h3>单币状态</h3>
     <div class="kv">
-      <span class="k">日线位置</span><span>${_short(ss.daily_position_state)}</span>
-      <span class="k">MAD 状态</span><span>${_short(ss.mad_state)}</span>
-      <span class="k">MA72 背景</span><span>${_short(ss.mad72_context)}</span>
-      <span class="k">资金费率</span><span>${_short(ss.funding_state)}</span>
+      <span class="k">日线位置</span><span>${filterLabel(SYM_POSITION_LABELS, ss.daily_position_state)}</span>
+      <span class="k">MAD 状态</span><span>${filterLabel(SYM_MAD_LABELS, ss.mad_state)}</span>
+      <span class="k">MA72 背景</span><span>${filterLabel(SYM_MAD72_LABELS, ss.mad72_context)}</span>
+      <span class="k">资金费率</span><span>${filterLabel(SYM_FUNDING_LABELS, ss.funding_state)}</span>
       <span class="k">4h ATR%</span><span>${num(l.current_4h_atr_pct, 2)}</span>
     </div>`;
 
@@ -1410,8 +1699,7 @@ async function putWatchlist(status, note) {
     document.querySelectorAll("#wl-buttons button[data-status]").forEach(b => {
       b.classList.toggle("active", b.dataset.status === status);
     });
-    // 刷新缓存以便全币表显示
-    await refreshWatchlistCache();
+    // 全币表下次 loadLatest 时会自动带新的 watchlist 状态
   } catch (e) {
     saved.className = "wl-saved err";
     saved.textContent = "保存失败：" + e;
@@ -1432,7 +1720,7 @@ async function deleteWatchlist() {
       b.classList.toggle("active", b.dataset.status === "NEW");
     });
     document.getElementById("wl-note").value = "";
-    await refreshWatchlistCache();
+    // 全币表下次 loadLatest 时会自动带新的 watchlist 状态
   } catch (e) {
     saved.className = "wl-saved err";
     saved.textContent = "删除失败：" + e;
@@ -1447,18 +1735,31 @@ function deepLinkSymbol() {
   return params.get("symbol");
 }
 
-(async function init() {
+(function init() {
   tick(); setInterval(tick, 1000);
-  await refreshWatchlistCache();
-  await loadLatest();
-  await loadSystemQuiet();      // 顶部状态栏立刻显示
-  handleHash();                   // 进入初始页面
+  // 1️⃣ 从 localStorage 拿旧数据 => 秒出画面
+  const cached = loadFromCache();
+  if (cached) {
+    latest = cached;
+    lastRenderedAsOf = cached.as_of;
+    handleHash();
+    const sym = deepLinkSymbol();
+    if (sym) openDrawer(sym);
+  }
+  // 2️⃣ 并行拉新数据
+  loadLatest();
+  // 3️⃣ 没 cache 时的兜底
+  if (!cached) {
+    const iv = setInterval(() => {
+      if (latest) {
+        clearInterval(iv);
+        handleHash();
+        const sym = deepLinkSymbol();
+        if (sym) openDrawer(sym);
+      }
+    }, 150);
+  }
   setInterval(loadLatest, 5000);
-  setInterval(loadSystemQuiet, 30000);
-  setInterval(refreshWatchlistCache, 30000);
-  // Discord 深链
-  const sym = deepLinkSymbol();
-  if (sym) setTimeout(() => openDrawer(sym), 250);
 })();
 </script>
 </body>

@@ -65,13 +65,13 @@ _IMPORTANT_STATE_ALERTS = {
 }
 
 _MEANINGS = {
-    ALERT_PANIC_DOWN: "恐慌下跌状态，多头拥挤清算风险升高，仅供观察。",
-    ALERT_BLOWOFF_UP: "暴拉过热状态，追高风险升高，可进衰竭候选。",
-    ALERT_CHAOS_NO_TRADE: "混乱状态，短周期方向冲突，方向判断不稳。",
-    ALERT_ANOMALY_TOP: "进入异常榜前列，市场出现显著波动或位置极值。",
-    ALERT_EXHAUSTION_TOP: "进入衰竭榜前列，当前走势可能已过头。",
-    ALERT_UP_EXHAUSTION_STATE: "上行衰竭状态（重点关注币），可能见顶回落，仅供观察。",
-    ALERT_DOWN_EXHAUSTION_STATE: "下行衰竭状态（重点关注币），可能见底反弹，仅供观察。",
+    ALERT_PANIC_DOWN: "🛑 恐慌下跌：價格急跌，做多的人有清算風險，僅供觀察。",
+    ALERT_BLOWOFF_UP: "🔥 暴拉過熱：短時間暴漲，追高風險大，可能準備回落了。",
+    ALERT_CHAOS_NO_TRADE: "🌀 方向混亂：短週期多空打架，方向不明確，先觀望。",
+    ALERT_ANOMALY_TOP: "⚠️ 異常波動：這幣走勢異常，波動或位置偏離正常範圍。",
+    ALERT_EXHAUSTION_TOP: "📉 漲/跌過頭：這一波可能力竭了，走勢可能反轉。",
+    ALERT_UP_EXHAUSTION_STATE: "📈 可能見頂（重點關注）：漲勢衰竭，可能開始跌了，僅供觀察。",
+    ALERT_DOWN_EXHAUSTION_STATE: "📈 可能見底（重點關注）：跌勢衰竭，可能開始反彈了，僅供觀察。",
 }
 
 # Watchlist 状态字符串（避免引入循环依赖，直接用字面量）
@@ -195,55 +195,98 @@ def format_alert_text(candidate: dict, snapshot: dict, boards: Dict[str, list],
     lines = [f"**[{primary}] {_short_sym(sym)}**"]
     if len(triggers) > 1:
         others = [t for t in triggers if t != primary]
-        lines.append(f"_(同时触发: {', '.join(others)})_")
+        lines.append(f"_（同時觸發: {', '.join(others)}）_")
     if quality_note == _QUALITY_FUNDING_INCOMPLETE:
-        lines.append("_⚠ 资金费率不足（其它指标可信）_")
+        lines.append("_⚠ 資金費率資料不足（其他指標仍可信）_")
     lines.append("")
 
     price = snapshot.get("price")
     if price is not None:
-        lines.append(f"Price: {price}")
+        lines.append(f"💰 現價: {price}")
 
     # 反查各榜单 rank
     ranks = []
+    board_labels = {
+        "anomaly_board": "異常榜",
+        "impulse_board": "衝擊榜",
+        "exhaustion_board": "衰竭榜",
+        "mad_board": "偏離榜",
+        "compression_board": "壓縮榜",
+    }
     for board_name, items in boards.items():
         for i, r in enumerate(items, start=1):
             if r.get("symbol") == sym:
-                short = board_name.replace("_board", "")
-                ranks.append(f"{short} #{i}")
+                label = board_labels.get(board_name, board_name.replace("_board", ""))
+                ranks.append(f"{label} #{i}")
                 break
     if ranks:
-        lines.append(f"Boards: {' / '.join(ranks)}")
+        lines.append(f"🏆 榜單排名: {' / '.join(ranks)}")
 
+    # 4h 周期状态白話
     p4h = (snapshot.get("period_states") or {}).get("4h") or {}
     if p4h:
-        lines.append(
-            f"4h: {p4h.get('move_state', '—')} / "
-            f"{p4h.get('location_state', '—')} / "
-            f"{p4h.get('energy_state', '—')}")
+        move_labels = {
+            "UP_EXTREME": "急漲", "UP_IMPULSE": "上衝", "DOWN_EXTREME": "急跌",
+            "DOWN_IMPULSE": "下衝", "QUIET_MOVE": "平穩", "MIXED_MOVE": "多空拉扯",
+        }
+        loc_labels = {
+            "OUTSIDE_UP": "衝出上軌", "UPPER_STRETCHED": "偏高", "MID_HIGH": "中上",
+            "MID": "中間", "MID_LOW": "中下", "LOWER_STRETCHED": "偏低",
+            "OUTSIDE_DOWN": "跌破下軌",
+        }
+        energy_labels = {
+            "ENERGY_AVAILABLE": "還有力", "ON_SCHEDULE": "正常",
+            "ENERGY_USED": "消耗不少", "OVER_EXTENDED": "跑過頭",
+            "EXHAUSTED": "沒力了",
+        }
+        m = move_labels.get(p4h.get("move_state", ""), p4h.get("move_state", "—"))
+        l = loc_labels.get(p4h.get("location_state", ""), p4h.get("location_state", "—"))
+        e = energy_labels.get(p4h.get("energy_state", ""), p4h.get("energy_state", "—"))
+        lines.append(f"📊 4小時線: 走勢 {m} · 位置 {l} · 體力 {e}")
 
+    # MAD 狀態白話
     ss = snapshot.get("symbol_state") or {}
+    mad_labels = {
+        "MAD_HIGH_EXTREME": "嚴重偏離均線（偏離極大）",
+        "MAD_HIGH": "偏離均線（偏高）",
+        "MAD_LOW_EXTREME": "嚴重偏離均線（偏低極大）",
+        "MAD_LOW": "偏離均線（偏低）",
+        "MAD_TILT_UP": "微微向上偏",
+        "MAD_TILT_DOWN": "微微向下偏",
+        "MAD_NEUTRAL": "正常",
+    }
     if ss.get("mad_state"):
-        lines.append(f"MAD: {ss.get('mad_state')}")
+        mad_label = mad_labels.get(ss["mad_state"], ss["mad_state"])
+        lines.append(f"📏 均線位置: {mad_label}")
+
+    # 資金費率白話
+    funding_labels = {
+        "LONG_CROWDED_EXTREME": "極度擁擠（做多太多）",
+        "LONG_CROWDED": "偏擁擠（做多偏多）",
+        "SHORT_CROWDED_EXTREME": "極度擁擠（做空太多）",
+        "SHORT_CROWDED": "偏擁擠（做空偏多）",
+        "FUNDING_NEUTRAL": "正常（多空持平）",
+        "FUNDING_UNKNOWN": "數據不足",
+    }
     if ss.get("funding_state"):
-        lines.append(f"Funding: {ss.get('funding_state')}")
+        f_label = funding_labels.get(ss["funding_state"], ss["funding_state"])
+        lines.append(f"💰 資金費率: {f_label}")
 
     sc = snapshot.get("scores") or {}
     parts = []
-    for key, label in (("anomaly_score", "anomaly"),
-                       ("impulse_score", "impulse"),
-                       ("up_exhaustion_score", "up_ex"),
-                       ("down_exhaustion_score", "down_ex"),
-                       ("mad_score", "mad")):
+    for key, label in (("anomaly_score", "異常"), ("impulse_score", "衝擊"),
+                       ("up_exhaustion_score", "見頂風險"),
+                       ("down_exhaustion_score", "見底風險"),
+                       ("mad_score", "偏離")):
         v = sc.get(key)
         if v is not None and v > 0:
             parts.append(f"{label} {v:.0f}")
     if parts:
-        lines.append(f"Score: {' / '.join(parts)}")
+        lines.append(f"📈 綜合評分: {' / '.join(parts)}")
 
     lines.append("")
-    lines.append(f"含义：{_MEANINGS.get(primary, '—')}")
-    lines.append(f"查看详情: {_detail_link(dashboard_url, sym)}")
+    lines.append(f"💡 {_MEANINGS.get(primary, '—')}")
+    lines.append(f"🔗 查看詳情: {_detail_link(dashboard_url, sym)}")
 
     return "\n".join(lines)
 
