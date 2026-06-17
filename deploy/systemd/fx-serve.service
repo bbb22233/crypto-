@@ -1,0 +1,39 @@
+[Unit]
+Description=fx dashboard (FastAPI uvicorn, bound to 127.0.0.1; Caddy 前置 TLS)
+Documentation=https://github.com/your/fx
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=fx
+Group=fx
+WorkingDirectory=/opt/fx
+EnvironmentFile=/etc/fx/fx.env
+ExecStart=/opt/fx/venv/bin/fx serve
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=15
+
+# 加固
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/fx
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+
+# 资源上限（按 VPS 规格调）
+MemoryHigh=512M
+MemoryMax=1G
+TasksMax=256
+
+# 日志
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=fx-serve
+
+[Install]
+WantedBy=multi-user.target

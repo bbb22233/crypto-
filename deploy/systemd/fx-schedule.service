@@ -1,0 +1,37 @@
+[Unit]
+Description=fx 定时收线扫描 + outcome 验证（APScheduler 内嵌）
+Documentation=https://github.com/your/fx
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=fx
+Group=fx
+WorkingDirectory=/opt/fx
+EnvironmentFile=/etc/fx/fx.env
+ExecStart=/opt/fx/venv/bin/fx schedule
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=30
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/fx
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+
+# 扫描负载：三所 × top_n 200 ≈ 600 symbol，pandas 峰值留余量
+MemoryHigh=1G
+MemoryMax=2G
+TasksMax=256
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=fx-schedule
+
+[Install]
+WantedBy=multi-user.target

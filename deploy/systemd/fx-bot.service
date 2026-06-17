@@ -1,0 +1,36 @@
+[Unit]
+Description=fx Discord 交互机器人（slash 命令）
+Documentation=https://github.com/your/fx
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=fx
+Group=fx
+WorkingDirectory=/opt/fx
+EnvironmentFile=/etc/fx/fx.env
+ExecStart=/opt/fx/venv/bin/fx bot
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=15
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/fx
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+
+MemoryHigh=256M
+MemoryMax=512M
+TasksMax=128
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=fx-bot
+
+[Install]
+WantedBy=multi-user.target

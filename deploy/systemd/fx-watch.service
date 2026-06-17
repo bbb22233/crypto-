@@ -1,0 +1,36 @@
+[Unit]
+Description=fx WS 实时异动监控（需 ccxt.pro 或 fallback）
+Documentation=https://github.com/your/fx
+After=network-online.target fx-schedule.service
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=fx
+Group=fx
+WorkingDirectory=/opt/fx
+EnvironmentFile=/etc/fx/fx.env
+ExecStart=/opt/fx/venv/bin/fx watch
+Restart=on-failure
+RestartSec=15
+TimeoutStopSec=15
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/fx
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+
+MemoryHigh=512M
+MemoryMax=1G
+TasksMax=128
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=fx-watch
+
+[Install]
+WantedBy=multi-user.target

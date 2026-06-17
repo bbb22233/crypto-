@@ -1,0 +1,22 @@
+[Unit]
+Description=fx SQLite 备份 + integrity_check
+After=fx-schedule.service
+
+[Service]
+Type=oneshot
+User=fx
+Group=fx
+WorkingDirectory=/opt/fx
+EnvironmentFile=/etc/fx/fx.env
+ExecStart=/opt/fx/deploy/scripts/backup.sh
+# 失败可读 journal；不 Restart（timer 控制节奏）
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/fx
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=fx-backup

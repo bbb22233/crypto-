@@ -1,0 +1,10 @@
+[Unit]
+Description=fx daily backup at 02:00 UTC
+
+[Timer]
+OnCalendar=*-*-* 02:00:00 UTC
+Persistent=true
+Unit=fx-backup.service
+
+[Install]
+WantedBy=timers.target

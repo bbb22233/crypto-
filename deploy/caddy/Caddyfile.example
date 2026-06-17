@@ -1,0 +1,60 @@
+# Caddyfile — fx dashboard 反向代理 + 自动 TLS
+#
+# 部署位置：/etc/caddy/Caddyfile
+# 部署后：sudo systemctl reload caddy
+#
+# 前置：你已经把 your-name.duckdns.org 指向了 VPS 的公网 IP
+#       （DuckDNS 免费域名：https://www.duckdns.org/）
+#
+# 安全模型（与本项目 SEC-1 配合）：
+#   读端点（GET /api/*, /healthz, /readyz, /）公开
+#   写端点（POST/PUT/DELETE）由 fx 后端用 X-API-Key 守门
+#   读端点的访问日志由 Caddy 写入 /var/log/caddy/access.log
+
+# === 替换下面的域名 ===
+your-name.duckdns.org {
+    # 反向代理到 fx-serve（127.0.0.1:8000）
+    reverse_proxy 127.0.0.1:8000 {
+        # 透传客户端 IP，便于在 fx 端日志看真实来源
+        header_up X-Real-IP {remote_host}
+        header_up X-Forwarded-For {remote_host}
+        header_up X-Forwarded-Proto {scheme}
+
+        # 健康检查：让 Caddy 知道后端挂了直接 502
+        health_uri /healthz
+        health_interval 30s
+        health_timeout 5s
+    }
+
+    # 强制 HTTPS 安全头
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options nosniff
+        X-Frame-Options DENY
+        Referrer-Policy strict-origin-when-cross-origin
+        # 不向 CDN/外部资源开放
+        Content-Security-Policy "default-src 'self' 'unsafe-inline' data:; img-src 'self' data:; connect-src 'self'"
+    }
+
+    # 访问日志（按需调）
+    log {
+        output file /var/log/caddy/fx.log {
+            roll_size 10mb
+            roll_keep 5
+        }
+        format console
+    }
+
+    # 限速：每分钟 60 个写请求/IP（缓解 SEC-2，公网暴露的可选保险）
+    # 需要安装 caddy-ratelimit 插件；个人用且 SEC-1 fail-closed 已生效时可略
+    # rate_limit {
+    #     zone fx_write {
+    #         match {
+    #             method POST PUT DELETE
+    #         }
+    #         key {remote_host}
+    #         events 60
+    #         window 1m
+    #     }
+    # }
+}

@@ -1,0 +1,10 @@
+[Unit]
+Description=fx weekly retention cleanup, Sunday 03:00 UTC
+
+[Timer]
+OnCalendar=Sun *-*-* 03:00:00 UTC
+Persistent=true
+Unit=fx-retention.service
+
+[Install]
+WantedBy=timers.target
