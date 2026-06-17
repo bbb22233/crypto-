@@ -174,6 +174,19 @@ def _is_valid(x: Optional[float]) -> bool:
 - `_period_metrics` 里用 `df_closed["close"].iloc[-1]`（已收线序列的末值，即上一根 1d 真正收盘）填进去。如果末根本就已收线，则 `prev_close = close.iloc[-2]`。
 - `realtime.seed_from_summary` 改读 `p.get("prev_close")`。
 
+> **2026-06-17 语义澄清**（针对第二轮审查的 DATA-2 误报）：本字段实际是
+> **realtime anchor** 语义，不是「相对当前 K 的上一根 close」。现行实现
+> 两分支统一为「最近一根已收线 K 的 close」：
+> - 未收线分支：`c_c.iloc[-1]` = `df["close"].iloc[-2]`（前一根已收线）
+> - 已收线分支：`c_c.iloc[-1]` = `df["close"].iloc[-1]`（刚收线那根；
+>   下一个 realtime bar 的 anchor）
+>
+> 本句话「末根已收线则 `iloc[-2]`」是早期撰写时的口误。正常 cron + ccxt +
+> `override_unclosed` 路径下永远走未收线分支，已收线分支只在历史/测试
+> 与「交易所未吐新 bar」场景出现，现行行为正确。**未来如需「相对当前 K
+> 的上一根 close」语义，应新增独立字段（如 `previous_closed_close`），
+> 不要覆盖现有 `prev_close`，避免破坏 realtime watch 的 anchor 行为。**
+
 ```python
 # realtime.py
 def seed_from_summary(self, summary: dict) -> None:

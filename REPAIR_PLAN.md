@@ -10,7 +10,8 @@
 
 报告完成后经用户复核，下列条目状态调整。**正文中以 ✅ ❌ ⚠️ 在标题旁标记**：
 
-- ✅ **已修 / 已不成立**：CLEAN-1 中的 `subscription remove` 已 normalize；BIZ-8（"bw_rank 只在 1d 算"）经核查 [engine.py:74](src/fx/indicators/engine.py:74) 对每个 tf 都算 bw_rank，整条不成立。
+- ✅ **已修 / 已不成立**：CLEAN-1 中的 `subscription remove` 已 normalize；BIZ-8（"bw_rank 只在 1d 算"）经核查 [engine.py:74](src/fx/indicators/engine.py:74) 对每个 tf 都算 bw_rank，整条不成立；**DATA-1**（NaN 绕过 `is None`）已在更早一轮通过 [states/numbers.py](src/fx/states/numbers.py) 的 `is_missing_number()` 修复，REPAIR_PLAN 此条目过期。
+- ⚠️ **不修（语义澄清）**：**DATA-2**（`prev_close` 已收线分支）— 现行 `c_c.iloc[-1]` 实际是 realtime anchor 语义，与「相对当前 K 的上一根 close」是不同字段；正常 cron + ccxt 路径下永远走未收线分支，已收线分支只在历史/测试/交易所未吐新 bar 时触发，两种语义都成立。详见 DATA-2 章节核对块。
 - ⚠️ **方向对但量级/严重度被夸大**：PERF-1（`_rma` 向量化，ewm 与 Wilder seed 不完全等价，量级也非灾难）、PERF-2（`override_unclosed` copy 不是热点）、ASYNC-3（`threading.Lock` 只在 SQLite 操作时持锁，非整轮）、ASYNC-4（同进程已被 `asyncio.Lock` 串行化，race 仅在多进程场景才成立）。
 - ⚠️ **方向对但措辞需修正**：TXN-2 标题改为 "at-least-once + idempotency key"（webhook 天生无法 exactly-once）；DRIFT-2 中 API 路径为 `/api/state/validation` 而非 `/api/validation`。
 - 📝 **术语统一**：全文 "4 tf" 改为 "3 tf"（settings 实际为 `["1h","4h","1d"]`）。
@@ -40,7 +41,42 @@
 
 ## Phase 1 ── 数据正确性补强
 
-### DATA-1：MAD 在历史不足时返回 NaN，绕过 `_insufficient_reasons` 的 `is None` 检查
+### ~~DATA-1~~ ✅ 已完成（核对：REPAIR_PLAN 此条过期）
+
+**核对日期**：2026-06-17 后核对。
+
+**实际状态**：
+- [src/fx/states/composite.py:48,52](src/fx/states/composite.py:48) 已用 `is_missing_number(v)`
+- [src/fx/states/quality.py:62,65,72,73](src/fx/states/quality.py:62) 同样
+- 封装在 [src/fx/states/numbers.py](src/fx/states/numbers.py) 的 `is_missing_number()`，统一处理 `None | NaN`
+- 本条目所述问题在更早一轮已修，本 REPAIR_PLAN 撰写时未察觉。条目作废。
+
+---
+
+### ~~DATA-2~~ ⚠️ 不修（核对：语义澄清后不视为 bug）
+
+**核对日期**：2026-06-17 后核对。
+
+**位置**：[src/fx/indicators/engine.py:77](src/fx/indicators/engine.py:77) `prev_close = float(c_c.iloc[-1])`。
+
+**实际语义分析**：
+
+| 末根状态 | `_last_bar_is_closed` | `closed` | `c_c.iloc[-1]` 等于 |
+|---|---|---|---|
+| 未收线（正常 cron）| False | `df.iloc[:-1]` | `df["close"].iloc[-2]`（前一根已收线 close）|
+| 已收线（历史/测试/交易所未吐新 bar）| True | `df`（全部）| `df["close"].iloc[-1]`（剛收线那根的 close）|
+
+**两种语义都成立**，本字段实际是 **realtime anchor** 而非「相对当前 K 的上一根 close」：
+- 正常 cron + ccxt + `override_unclosed` 流程下，末根永远是未收线 K → 走未收线分支 → 取上一根真正收盘 ✓
+- 在「交易所还没吐出新开的未收线 K，只回传到刚收完的那根」的真实场景下，已收线分支取 `iloc[-1]`（刚收完那根）作为下一个 realtime bar 的 anchor 也是对的；改成 `iloc[-2]` 反而会落后一根
+
+**决定不修**。AUDIT_FIXES M2 line 174 的一句话与现行实现的语义歧义，但实际运行路径正确，没有可重现的 bug 触发场景。
+
+**未来约束**：如果某天需要「相对当前 K 的上一根已收线 close」的语义（与 realtime anchor 不同），**应新增独立字段**（如 `previous_closed_close`），不要覆盖现有 `prev_close`，避免破坏 realtime watch 的 anchor 行为。
+
+---
+
+### DATA-1（原条目，已被上方核对作废）：MAD 在历史不足时返回 NaN，绕过 `_insufficient_reasons` 的 `is None` 检查
 
 **位置**：[src/fx/states/composite.py:46](src/fx/states/composite.py:46)，配合 [src/fx/indicators/mad.py:24](src/fx/indicators/mad.py:24)、[src/fx/states/quality.py:88](src/fx/states/quality.py:88)。
 
@@ -63,22 +99,13 @@ def _is_missing(v) -> bool:
 
 ---
 
-### DATA-2：`engine._period_metrics` 已收线时 `prev_close` 取到自己
+### DATA-2（原条目，已被上方核对作废）：`engine._period_metrics` 已收线时 `prev_close` 取到自己
 
 **位置**：[src/fx/indicators/engine.py:77](src/fx/indicators/engine.py:77)。
 
-**根因**：`prev_close = float(c_c.iloc[-1])`。当末根 K 已收线时 `closed == df`，`c_c.iloc[-1]` 就是当根 close 本身，与 `close.iloc[-1]` 相等——与 `AUDIT_FIXES.md M2` 中规定的「末根本就已收线，则 `prev_close = c_c.iloc[-2]`」相违。realtime watch 的 anchor 会跟着收线跳变。
+**根因（原审查员视角）**：`prev_close = float(c_c.iloc[-1])`。当末根 K 已收线时 `closed == df`，`c_c.iloc[-1]` 就是当根 close 本身，与 `close.iloc[-1]` 相等——与 `AUDIT_FIXES.md M2` 中规定的「末根本就已收线，则 `prev_close = c_c.iloc[-2]`」相违。realtime watch 的 anchor 会跟着收线跳变。
 
-**修复**：
-
-```python
-if _last_bar_is_closed(df, tf, now):
-    prev_close = float(c_c.iloc[-2]) if len(c_c) >= 2 else float(c_c.iloc[-1])
-else:
-    prev_close = float(c_c.iloc[-1])
-```
-
-**验证**：`tests/test_engine_anchor.py`：mock 一个末根刚收线的 df，断言 `prev_close == close.iloc[-2]`。
+**核对结论**：见上方 ~~DATA-2~~ 块。此字段是 realtime anchor 语义而非「相对当前 K 的上一根 close」，现行实现两分支语义一致，正常 cron 路径正确，不修。
 
 ---
 
@@ -1000,6 +1027,6 @@ is_up_reversal = (r24h < 0) and (mx_dn <= -UP_REVERSAL_DRAW_K * atr_pct_1d)
 | 优先级 | 编号 | 一句话理由 |
 |--------|------|------------|
 | 🔴 必修（用户判定优先） | **TXN-1, TXN-6, DRIFT-1, DRIFT-2, BIZ-1, BIZ-3, BIZ-4, PERF-6** | 一致性 / 版本统计 / 策略可信度 — 直接影响生产可信度 |
-| 🟡 高 | DATA-1, DATA-2, DATA-5, DATA-6, TXN-3, TXN-4, TXN-5, SEC-1, SEC-3, RES-1, RES-2 | 正确性、安全、可观测 |
+| 🟡 高 | ~~DATA-1~~ ✅ 已修、~~DATA-2~~ ⚠️ 不修（语义澄清）、DATA-5, DATA-6, TXN-3, TXN-4, TXN-5, SEC-1, SEC-3, RES-1, RES-2 | 正确性、安全、可观测 |
 | 🟢 中 / 可选 | PERF-1/2 ⚠️、ASYNC-3 ⚠️、ASYNC-4 ⚠️、其余 PERF/ASYNC/RES/CLEAN | 量级未达紧急，或同进程已 mitigation |
 | ❌ 作废 | BIZ-8 | bw_rank 实际对每个 tf 都算 |
