@@ -596,6 +596,10 @@ async function doScan() {
   btn.textContent = "扫描中…";
   try {
     const r = await fetch("/api/rescan", { method: "POST", headers: authHeaders() });
+    if (r.status === 503) {
+      alert("写端点已禁用：服务端未配置 FX_API_KEY。请联系运维。");
+      return;
+    }
     if (r.status === 401) {
       const k = prompt("此服务需要 API key（FX_API_KEY）：");
       if (k) { localStorage.setItem("fx_api_key", k); }

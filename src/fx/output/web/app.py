@@ -2,8 +2,14 @@
 
 精简版：仅扫描触发 / 结果查询。规则编辑器已移除（等新标签系统接入再加）。
 
-鉴权：写操作 ``POST /api/rescan`` 走 opt-in API key —— 未设 ``FX_API_KEY`` 时跳过校验
-（本地友好），设了就强制匹配。公网暴露务必显式设置。
+鉴权（SEC-1 fail-closed）：所有写端点（POST /api/rescan、PUT/DELETE
+/api/watchlist、POST /api/state/run-validation）强制要求 ``FX_API_KEY``：
+- 未设 ``FX_API_KEY`` → 写端点返回 503（明确告知运维「未配置」）
+- 设置后必须随请求送 ``X-API-Key`` header，否则 401
+
+旧版「未设跳过」的本地友好行为被移除（公网暴露时一秒变 RCE）。本地开发
+请显式 ``FX_API_KEY=dev fx serve`` + 测试发请求带 ``X-API-Key: dev``。
+读端点（GET）不受影响，仍公开。
 """
 
 from __future__ import annotations
@@ -32,7 +38,13 @@ def create_app(service):  # pragma: no cover - 需 fastapi
     def require_api_key(x_api_key: str = Header(None)):
         expected = os.getenv(API_KEY_ENV)
         if not expected:
-            return                       # 未配置 → 跳过校验
+            # SEC-1：fail-closed。未配置 FX_API_KEY 时禁用写端点。
+            # 503 而非 401 —— 这是配置错误（运维端要修），不是客户端鉴权失败。
+            raise HTTPException(
+                503,
+                "write endpoints disabled: FX_API_KEY not configured. "
+                "Set FX_API_KEY env var before exposing this service.",
+            )
         if x_api_key != expected:
             raise HTTPException(401, "无效的 X-API-Key")
 

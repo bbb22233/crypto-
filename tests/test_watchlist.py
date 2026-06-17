@@ -325,24 +325,27 @@ def test_watchlist_put_requires_api_key(tmp_path, monkeypatch):
 
 
 def test_watchlist_put_get_delete_round_trip(tmp_path, monkeypatch):
-    monkeypatch.delenv("FX_API_KEY", raising=False)
+    # SEC-1：写端点要求 FX_API_KEY；本测试配置 + 显式带 header
+    monkeypatch.setenv("FX_API_KEY", "test")
     pytest.importorskip("fastapi")
     from fastapi.testclient import TestClient
     from fx.output.web.app import create_app
     store = Store(str(tmp_path / "t.db"))
     svc = ScanService(Settings(), store, provider=_Fake())
     c = TestClient(create_app(svc))
+    headers = {"X-API-Key": "test"}
 
     sym = "okx:BTC/USDT:USDT"
     r = c.put("/api/watchlist", params={"symbol": sym},
-               json={"status": "IMPORTANT", "note": "见顶警戒"})
+               json={"status": "IMPORTANT", "note": "见顶警戒"},
+               headers=headers)
     assert r.status_code == 200
 
     r = c.get("/api/watchlist")
     items = r.json()["items"]
     assert any(i["symbol"] == sym and i["status"] == "IMPORTANT" for i in items)
 
-    r = c.delete("/api/watchlist", params={"symbol": sym})
+    r = c.delete("/api/watchlist", params={"symbol": sym}, headers=headers)
     assert r.status_code == 200
     assert r.json()["removed"] is True
 
@@ -352,7 +355,8 @@ def test_watchlist_put_get_delete_round_trip(tmp_path, monkeypatch):
 
 
 def test_watchlist_put_rejects_invalid_status(tmp_path, monkeypatch):
-    monkeypatch.delenv("FX_API_KEY", raising=False)
+    # SEC-1：先過鑑權，再驗證 status 校驗
+    monkeypatch.setenv("FX_API_KEY", "test")
     pytest.importorskip("fastapi")
     from fastapi.testclient import TestClient
     from fx.output.web.app import create_app
@@ -360,7 +364,8 @@ def test_watchlist_put_rejects_invalid_status(tmp_path, monkeypatch):
     svc = ScanService(Settings(), store, provider=_Fake())
     c = TestClient(create_app(svc))
     r = c.put("/api/watchlist", params={"symbol": "okx:X"},
-               json={"status": "BOGUS"})
+               json={"status": "BOGUS"},
+               headers={"X-API-Key": "test"})
     assert r.status_code == 400
     store.close()
 
